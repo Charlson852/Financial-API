@@ -1,0 +1,36 @@
+name: Sync Financial-API from upstream
+
+on:
+  schedule:
+    - cron: '17 22 * * *' # 06:17 Asia/Hong_Kong
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-financial-api-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'Charlson852/Financial-API' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Merge upstream without overwriting local changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          parent=$(gh api "repos/$GITHUB_REPOSITORY" --jq '.parent.full_name')
+          if [[ "$parent" != 'Hithink-Tech-Org/Financial-API' ]]; then
+            echo "::error::Unexpected upstream repository. Review the fork configuration."
+            exit 1
+          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/merge-upstream" \
+            -f branch=main --jq '.message'
+          behind=$(gh api "repos/$GITHUB_REPOSITORY/compare/Hithink-Tech-Org:main...main" --jq '.behind_by')
+          echo "Commits behind upstream: $behind" >> "$GITHUB_STEP_SUMMARY"
+          test "$behind" = 0
