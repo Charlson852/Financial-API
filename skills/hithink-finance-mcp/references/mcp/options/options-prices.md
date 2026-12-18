@@ -32,9 +32,9 @@
 ```text
 工具：get_options_prices_daily
 参数：
-  - thscode: "IO2601-C-4000.CFE"
-  - start: "1788307200000"
-  - end: "1789036800000"
+  - thscode: "IO2701-C-4000.CFE"
+  - start: "1792425600000"
+  - end: "1797350400000"
   - time_period: "day_1"
 ```
 
@@ -54,7 +54,7 @@
 | `timestamp` | long | 数据时间，毫秒时间戳。 |
 | `thscode` | string | 期权合约代码。 |
 | `interval` | string | 实际返回的 K 线周期；端外调用固定为 `day_1`。 |
-| `item[]` | array | 日 K 列表；每项含可空的 `timestamp`、`open_price`、`high_price`、`low_price`、`close_price`、`volume`、`turnover`。 |
+| `item[]` | array | 日 K 列表；每项含可空的 `timestamp`、`open_price`、`high_price`、`low_price`、`close_price`、`volume`、`turnover`、`open_interest`。 |
 
 <a id="get_options_prices_intraday"></a>
 ## 期权分时

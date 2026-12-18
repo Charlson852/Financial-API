@@ -26,9 +26,9 @@
 ```text
 工具：get_options_prices_daily
 参数：
-  - thscode: "IO2601-C-4000.CFE"
-  - start: "1788307200000"
-  - end: "1789036800000"
+  - thscode: "IO2701-C-4000.CFE"
+  - start: "1792425600000"
+  - end: "1797350400000"
   - time_period: "day_1"
 ```
 

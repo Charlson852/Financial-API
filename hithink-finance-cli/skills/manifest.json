@@ -1,6 +1,6 @@
 {
   "protocolVersion": "1",
-  "cliVersion": "0.2.9",
+  "cliVersion": "0.2.10",
   "files": {
     "hithink-finance-cli/SKILL.md": "5c59a5526e5b22e7d19ed50802756db8a7afe603782c6d718d95af1cc8e083d4",
     "hithink-finance-cli/references/auth-and-config.md": "8a4556fd2052b8cdd5f6706458b69a312302dc4f7d6806c5b9878d29d47396a0",
@@ -111,7 +111,7 @@
     "hithink-finance-cli/references/news.md": "c07eedbceea9e8d1c23db24a2601a3b298adc70d91896df534418dfce494c37e",
     "hithink-finance-cli/references/options-contract-detail.md": "e549d14de13f2f1d5dea9167d9f25119c1c769872ca6bbd9b6f495a53ac5b3da",
     "hithink-finance-cli/references/options-contracts.md": "2025a07c34a2ab7716af9ffc29aa9ff33667bd0c2a54003ffa7b603f399e4e5b",
-    "hithink-finance-cli/references/options-daily.md": "439611866f842194eaec182377b5b7641851fb84b2d3874e1604b67d2875918c",
+    "hithink-finance-cli/references/options-daily.md": "702b2fc729501160036bebbf82ab6f082efed933c6d2da6feeb7c65a35bce4fd",
     "hithink-finance-cli/references/options-intraday.md": "70050d969f04452f76039be5a6c869bd44a3cf3532fbc4708182fe8fbff3b320",
     "hithink-finance-cli/references/options-session-timeline.md": "e11ac118917b4aff1cc31fe2029487d50b34534aeefe095971a32efacde2fc89",
     "hithink-finance-cli/references/options-varieties.md": "720f9ac27576d8de950db5a599c2f4b6d9e9585ed11dbbae5bcdd25a5f7af161",

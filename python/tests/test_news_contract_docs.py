@@ -38,7 +38,7 @@ def test_timeline_uses_thscode_in_generated_contracts():
         assert "| `code` | string |" not in text
     reference = (
         ROOT
-        / "hithink-finance-cli/skills/hithink-finance-news/references/news-stock-timeline-list.md"
+        / "hithink-finance-cli/skills/hithink-finance-cli/references/news-stock-timeline-list.md"
     ).read_text(encoding="utf-8")
     assert "--thscode" in reference
     assert "--market-id" not in reference and "--code " not in reference

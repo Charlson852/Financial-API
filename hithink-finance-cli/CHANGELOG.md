@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.10 - 2026-12-17
+
+- 期权 K 线在现有周期返回持仓量 `open_interest`，缺少数据时为 `null`。
+- 同步 REST、MCP 和 CLI Skill 的字段说明与请求示例。
+
 ## 0.2.9 - 2026-12-11
 
 - 配套 Skills 收敛为一个 `hithink-finance-cli` 入口，主文件按业务意图选路，领域和命令说明按需读取。
