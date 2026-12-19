@@ -137,14 +137,17 @@ function businessError(code: number, message: string, requestId?: string): CliEr
       requestId,
     );
   }
-  // 4xxx/5xxx: 服务器端错误（部分可重试）
+  // Both the old HTTP 200 and new HTTP 429 envelopes use this quota marker.
+  const dailyLimit = code === 4001 && /^User quota exceeded: daily_limited(?:;|$)/.test(message);
   return cliError(
     {
       code: `FUYAO_${code}`,
       category: 'upstream',
       message,
-      hint: 'Retry later and retain the request ID when reporting a persistent failure.',
-      retryable: RETRYABLE_BUSINESS_CODES.has(code),
+      hint: dailyLimit
+        ? '今日额度已达上限，请明日重试。'
+        : 'Retry later and retain the request ID when reporting a persistent failure.',
+      retryable: !dailyLimit && RETRYABLE_BUSINESS_CODES.has(code),
       exitCode: 4,
     },
     requestId,
@@ -194,6 +197,7 @@ async function responseEnvelope(response: Response): Promise<FuyaoEnvelope> {
       exitCode: 4,
     });
   }
+  if (response.status === 429 && parsed.data.code === 4001) return parsed.data;
   if (!response.ok) throw httpError(response.status, parsed.data.request_id);
   return parsed.data;
 }
@@ -378,7 +382,7 @@ export class FuyaoClient {
       const error = businessError(envelope.code, envelope.message, envelope.request_id);
 
       // 可重试的业务错误且还有重试次数
-      if (canRetry && RETRYABLE_BUSINESS_CODES.has(envelope.code)) {
+      if (canRetry && error.retryable) {
         // 优先使用有上限的服务器端 Retry-After，否则使用客户端指数退避
         await this.waitBeforeRetry(response, attempt);
         continue;

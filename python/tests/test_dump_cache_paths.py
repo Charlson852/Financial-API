@@ -10,7 +10,7 @@ def test_cache_dir_uses_pathlib_and_is_created(tmp_path: Path) -> None:
     nested = tmp_path / "deep" / "data" / ".cache" / "dumps"
     session = MagicMock()
     DumpDownloader(
-        api_base_url="https://example.test",
+        api_base_url="https://fuyao.aicubes.cn",
         api_key="x",
         cache_dir=nested,
         session=session,

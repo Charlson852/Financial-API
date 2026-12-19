@@ -94,7 +94,8 @@ marketdb query --json --db data/market.duckdb --limit 20 --sql "
 ## 6. 每日增量更新（cron 友好）
 
 ```bash
-# .env 里需要有 API_KEY + BASE_URL
+# 需预先配置用户级 HITHINK_FINANCE_API_KEY 或 hithink-finance/credentials.env
+# 如需读取显式配置文件，可追加 --env-file /path/to/your.env
 marketdb sync-symbols  --db data/market.duckdb       # 偶尔 / 每周一次
 marketdb update-daily  --db data/market.duckdb       # 每天收盘后
 ```

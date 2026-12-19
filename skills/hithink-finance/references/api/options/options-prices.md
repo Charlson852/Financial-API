@@ -88,7 +88,7 @@ GET /api/options/prices/daily
 | `thscode` | string | 是 | — | 期权合约完整同花顺代码。 |
 | `start` | long | 否 | — | 与 `end` 成对提供的正毫秒时间戳；两者均省略时查询最近 100 根。 |
 | `end` | long | 否 | — | 与 `start` 成对提供的正毫秒时间戳，且不早于 `start`。 |
-| `time_period` | enum | 否 | — | 端外仅允许 `day_1`；AI 客户端内可使用 `min_1`、`min_10`、`hour_1`、`day_1`、`week_1`、`month_1`、`quarter_1`、`year_1`。 |
+| `time_period` | enum | 否 | — | 端外仅允许 `day_1`；AI 客户端内可使用 `min_1`、`hour_1`、`day_1`、`week_1`、`month_1`、`quarter_1`、`year_1`。 |
 
 <a id="prices-daily--请求示例"></a>
 ### 请求示例

@@ -73,7 +73,7 @@ def test_batch_failure_uses_regular_error_without_retry(monkeypatch, code):
             calls.append(1)
             return Response()
     monkeypatch.setattr(client, '_session', lambda: Session())
-    monkeypatch.setattr(client, '_token', lambda: _API_KEY)
+    monkeypatch.setattr(client, '_token', lambda _url: _API_KEY)
     with pytest.raises(client.FuyaoApiError) as error:
         client.prices_historical_batch(['999999.SH'], START, END)
     assert error.value.code == code
@@ -93,7 +93,7 @@ def test_batch_http_keeps_compact_groups_and_empty_targets(monkeypatch, history)
             calls.append(1)
             return Response()
     monkeypatch.setattr(client, '_session', lambda: Session())
-    monkeypatch.setattr(client, '_token', lambda: _API_KEY)
+    monkeypatch.setattr(client, '_token', lambda _url: _API_KEY)
     result = (client.prices_historical_batch('600519.SH,000001.SZ,999999.SH', START, END) if history
               else client.financials_income_statements_batch('600519.SH,000001.SZ,999999.SH'))
     assert result == data
@@ -146,7 +146,7 @@ def test_fund_snapshot_csv_keeps_original_client_recovery(monkeypatch):
             calls.append(1)
             return Response()
     monkeypatch.setattr(client, '_session', lambda: Session())
-    monkeypatch.setattr(client, '_token', lambda: _API_KEY)
+    monkeypatch.setattr(client, '_token', lambda _url: _API_KEY)
     monkeypatch.setattr(client.time, 'sleep', lambda _seconds: None)
     assert client.fund_market_snapshot('510300.SH,161725.SZ') == data
     assert calls == [1, 1]
@@ -174,7 +174,7 @@ def test_batch_network_failure_does_not_retry(monkeypatch):
             calls.append(1)
             raise requests.ConnectionError('unavailable')
     monkeypatch.setattr(client, '_session', lambda: Session())
-    monkeypatch.setattr(client, '_token', lambda: _API_KEY)
+    monkeypatch.setattr(client, '_token', lambda _url: _API_KEY)
     with pytest.raises(requests.ConnectionError):
         client.prices_historical_batch(['600519.SH'], START, END)
     assert calls == [1]
@@ -189,7 +189,7 @@ def test_batch_rejects_malformed_compact_groups(monkeypatch):
     class Session:
         def get(self, *args, **kwargs): return Response()
     monkeypatch.setattr(client, '_session', lambda: Session())
-    monkeypatch.setattr(client, '_token', lambda: _API_KEY)
+    monkeypatch.setattr(client, '_token', lambda _url: _API_KEY)
     with pytest.raises(RuntimeError, match='group'):
         client.prices_historical_batch(['600519.SH'], START, END)
 

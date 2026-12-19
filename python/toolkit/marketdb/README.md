@@ -55,7 +55,7 @@ marketdb status --db data/market.duckdb
 DB 缺失或太旧时，一条命令即可：
 
 ```bash
-marketdb auto-sync --db data/market.duckdb    # 需 .env 配好 API_KEY；不需要任何本地 Parquet
+marketdb auto-sync --db data/market.duckdb    # 需配置 HITHINK_FINANCE_API_KEY 或用户级 credentials.env；不需要任何本地 Parquet
 ```
 
 `auto-sync` 自动判定：本地为空 → FULL；落后 ≤ 7 个交易日 → INCREMENTAL（10 日增量 dump 合并）；落后 > 7 → 回退 FULL。复权事件每次都重拉。下载的临时 Parquet 落到 `data/.cache/dumps/`，应用后立即删除；下载失败自动重试 1 次，仍失败会提示到 [全市场数据导出](https://fuyao.aicubes.cn/docs/api-reference/market-dumps/) 手动下载并 `python python/bootstrap.py --prefer-local`。
@@ -213,8 +213,8 @@ duckdb data/market.duckdb \
 | --- | --- | --- |
 | `marketdb: command not found` | 包没装 | `pip install -e ./python` 或 `python python/bootstrap.py` |
 | `data/market.duckdb` 不存在 | DB 没建过 | `python python/bootstrap.py` |
-| `update-daily` 报"落后超过阈值" | 本地 DB 落后 > 7 个交易日 | 下新 parquet → `python python/bootstrap.py --prefer-local`，**或**把 `.env` 里的 `MARKETDB_MAX_LAG_TRADING_DAYS` 调大 |
-| `update-daily` 报 `missing API_KEY` | `.env` 没配 | 在 `.env` 设 `API_KEY` + `BASE_URL` |
+| `update-daily` 报"落后超过阈值" | 本地 DB 落后 > 7 个交易日 | 下新 parquet → `python python/bootstrap.py --prefer-local`，**或**把环境变量（或显式 `--env-file`）里的 `MARKETDB_MAX_LAG_TRADING_DAYS` 调大 |
+| `update-daily` / `sync-symbols` 报需要 API Key | 未配置统一凭据 | 配置用户级 `HITHINK_FINANCE_API_KEY` 或 `hithink-finance/credentials.env`（`marketdb` 不再自动读取当前目录 `.env`，如需本地文件请显式传 `--env-file`） |
 | `validate` 退出码 1 | 至少一项 error 级别校验失败 | `marketdb validate --json` 看 `issues[].detail` |
 | `get_daily` 返回 0 行 | thscode 后缀不对（`SH` / `SZ`）或日期范围没数据 | 用 `db.get_symbols()` 或 `marketdb describe` 查 |
 | `python/bootstrap.py` 检测到本地 Parquet | `refer-to/data/` 下有可用快照 | 使用 `--prefer-local`，需强制覆盖时加 `--force` |
@@ -268,5 +268,6 @@ pip install -e ./python
 
 ## 安全
 
-- `API_KEY` 只通过 `.env` / 环境变量。不要贴到代码、提示词、commit 里。
+- 统一 API Key 优先通过用户级 `HITHINK_FINANCE_API_KEY` 环境变量或 `hithink-finance/credentials.env` 提供；不要贴到代码、提示词、commit 里。`marketdb` 不自动加载当前目录 `.env` / `.env.local`（如需显式加载请传 `--env-file <path>`），且默认仅允许向 `https://fuyao.aicubes.cn` 发送带凭据请求并禁止自动重定向。
+- 显式配置文件按字面值读取，不展开变量。测试自定义 HTTPS 地址时，在进程中设置 `MARKETDB_ALLOW_CUSTOM_ORIGIN=1` 和专用的 `MARKETDB_CUSTOM_API_KEY`。自定义地址只使用该测试 Key。`auto-sync` 共用一套凭据，`BASE_URL` 和 `MARKETDB_API_BASE_URL` 须同时使用官方地址或同时使用自定义地址。
 - 本地 DuckDB 文件不含任何凭证，可信用户间在同一台机器上共享是安全的。

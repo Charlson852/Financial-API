@@ -24,7 +24,7 @@
 | `thscode` | string | 是 | — | 期货合约或期货商品指数完整同花顺代码，例如 `CU2601.SHF`、`850002.TI`。 |
 | `start` | integer(int64) | 否 | — | 与 end 成对提供的正毫秒时间戳。 |
 | `end` | integer(int64) | 否 | — | 与 start 成对提供且不早于 start。 |
-| `time_period` | enum | 否 | — | 端外仅允许 `day_1`；AI 客户端内支持 `min_1`、`min_10`、`hour_1`、`day_1`、`week_1`、`month_1`、`quarter_1`、`year_1`。 |
+| `time_period` | enum | 否 | — | 端外仅允许 `day_1`；AI 客户端内支持 `min_1`、`hour_1`、`day_1`、`week_1`、`month_1`、`quarter_1`、`year_1`。 |
 
 <a id="get_futures_prices_daily--调用示例"></a>
 ### 调用示例

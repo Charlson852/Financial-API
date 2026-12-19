@@ -5,6 +5,9 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
+from .url_guard import is_official_origin
+
+CUSTOM_API_KEY_ENV = "MARKETDB_CUSTOM_API_KEY"
 CANONICAL_API_KEY_ENV = "HITHINK_FINANCE_API_KEY"
 LEGACY_API_KEY_ENVS = ("FUYAO_TOKEN", "API_KEY")
 
@@ -68,10 +71,19 @@ def _read_credential_file(path: Path) -> str | None:
     return None
 
 
+def resolve_endpoint_key(url: str, *, env: Mapping[str, str] | None = None) -> str | None:
+    """Select credentials for an already validated endpoint."""
+    if is_official_origin(url):
+        return resolve_api_key(env=env)
+    # Never inherit a default credential or accept opt-in secrets from a file.
+    return _non_blank(os.environ.get(CUSTOM_API_KEY_ENV))
+
+
 def resolve_api_key(
     *,
     env: Mapping[str, str] | None = None,
     credential_path: Path | None = None,
+    allow_credential_file: bool = True,
 ) -> str | None:
     resolved_env = env if env is not None else os.environ
 
@@ -79,13 +91,14 @@ def resolve_api_key(
     if canonical is not None:
         return canonical
 
-    stored = _read_credential_file(
-        credential_path
-        if credential_path is not None
-        else credential_file_path(env=resolved_env)
-    )
-    if stored is not None:
-        return stored
+    if allow_credential_file:
+        stored = _read_credential_file(
+            credential_path
+            if credential_path is not None
+            else credential_file_path(env=resolved_env)
+        )
+        if stored is not None:
+            return stored
 
     for name in LEGACY_API_KEY_ENVS:
         legacy = _non_blank(resolved_env.get(name))

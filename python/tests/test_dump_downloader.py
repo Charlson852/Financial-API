@@ -71,7 +71,7 @@ class _FakeResponse:
 
 def _make_downloader(tmp_path: Path, session: MagicMock) -> DumpDownloader:
     return DumpDownloader(
-        api_base_url="https://example.test",
+        api_base_url="https://fuyao.aicubes.cn",
         api_key="key",
         cache_dir=tmp_path / "cache",
         retries=1,

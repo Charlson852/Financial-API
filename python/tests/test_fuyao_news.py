@@ -108,7 +108,7 @@ def test_result_code_nulls_keep_distinct_rows_and_pagination(monkeypatch, name, 
             return Response()
 
     monkeypatch.setattr(client, '_session', lambda: Session())
-    monkeypatch.setattr(client, '_token', lambda: 'fixture-key')
+    monkeypatch.setattr(client, '_token', lambda _url: 'fixture-key')
     for codes in ([None, None, '600519.SH'], [None, None]):
         rows = [{'thscode': code, 'value': i} for i, code in enumerate(codes)]
         data = {'item': rows, 'data': rows, 'sort_thscodes': codes, 'total': 9, 'pagination': {'page': 2, 'size': 3, 'total': 9, 'has_next': True}}

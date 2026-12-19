@@ -189,7 +189,7 @@ python python/toolkit/fuyao/scripts/fuyao.py prices-historical-batch \
 - CLI 业务数据只写 JSON stdout；诊断写 stderr。
 - CLI 退出码：`0` 成功，`2` 上游业务错误，`3` 本地参数错误，`4` 环境或运行错误。
 - Python 调用通过 `FuyaoApiError` 暴露上游 `code`、`message` 和 `request_id`。
-- 网络错误、限流和服务端错误的重试行为以当前 client 实现为准；输入或认证错误先修复再调用。
+- 触发秒限额时降低请求频率，日限额用尽时停止自动重试，明日再试；输入或认证错误先修复再调用。
 
 完整错误语义见 [API 总契约](../../../docs/api/README.md)。
 

@@ -1,6 +1,6 @@
 {
   "protocolVersion": "1",
-  "cliVersion": "0.2.10",
+  "cliVersion": "0.2.11",
   "files": {
     "hithink-finance-cli/SKILL.md": "5c59a5526e5b22e7d19ed50802756db8a7afe603782c6d718d95af1cc8e083d4",
     "hithink-finance-cli/references/auth-and-config.md": "8a4556fd2052b8cdd5f6706458b69a312302dc4f7d6806c5b9878d29d47396a0",
@@ -79,7 +79,7 @@
     "hithink-finance-cli/references/futures-variety-positions.md": "359d175b0f8367fba14f8baedd0058dacccc5b20bcb4d7726b79d955194ca7f2",
     "hithink-finance-cli/references/futures-warehouse-receipts.md": "7e831fa2dd0859a346c62a61551a90e8f84ade8e8ae0dfbe981fb4d871441212",
     "hithink-finance-cli/references/futures.md": "18edcf6b70225eaefea87f9e4980504bcff97cb52cea43a195d97c960125868e",
-    "hithink-finance-cli/references/global-rules.md": "70c7651ec7e9f66042748ab9a6888f241fd5733e354dedd94d1fcfaa884add70",
+    "hithink-finance-cli/references/global-rules.md": "0734e83015de10ac120d75fa3d0a9309d85f8286fa73941b4a0d3263b31a4d67",
     "hithink-finance-cli/references/index-catalog.md": "fb5197abb2c713fde9330a1eb848039c202e27c73106c36337691eeff680c9d8",
     "hithink-finance-cli/references/index-constituents.md": "8cefc8ce0880cabb05597630d2677296d2be14e7e99fa6fdd22218dfdaf552a5",
     "hithink-finance-cli/references/index-history.md": "96584e80bfb9111f5953d57c28d690053684b719bcd9f249be259727f80be20b",

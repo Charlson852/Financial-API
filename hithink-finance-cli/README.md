@@ -160,6 +160,8 @@ hithink-finance news notice-detail --seq '<items[].seq>' --format json
 
 ## 输出与错误语义
 
+账户限额触发时，CLI 保留服务端提示，返回 `FUYAO_4001`。秒限时降低请求频率；日限时 `retryable=false`，请停止自动重试，明日再试。
+
 远端取数命令默认使用用户级本地查询 worker，命令写法保持一致。首次调用按需启动，后续独立命令复用已加载模块和 HTTP 连接，空闲约 120 秒后退出。每次请求重新读取当前配置和凭据，认证切换或退出对后续请求生效。帮助、版本、认证、维护及数据库命令在前台执行。`market history` 和 `market history-batch` 显式使用 `--source remote` 时可复用 worker。
 
 ```bash

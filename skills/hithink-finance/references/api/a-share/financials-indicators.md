@@ -3,7 +3,7 @@
 [业务导航](README.md)
 
 财务指标数据模块返回单只 A 股在指定报告期下的五类指标数据。接口返回统一响应信封
-`ApiResponse`，业务错误经 `code` 字段表达，HTTP 状态码恒为 200。
+`ApiResponse`，业务错误经 `code` 字段表达，账户秒限额或日限额触发时返回 HTTP 429，请按 `message` 提示调整请求。
 
 - `report` 格式为 `yyyy-1`、`yyyy-2`、`yyyy-3`、`yyyy-4`，其中 `1` 一季报、`2` 中报、`3` 三季报、`4` 年报。
 - 指标项包含 `index_id` / `value`。`index_id` 使用下方表格列出的接口契约字段名，`value` 为数据源原始数值字符串；上游缺失时返回 `null`。

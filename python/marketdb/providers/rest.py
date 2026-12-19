@@ -7,6 +7,9 @@ from typing import Any, Iterator
 
 import requests
 
+from marketdb.quota import daily_limit_reached, response_envelope
+from marketdb.url_guard import UntrustedEndpointError, validate_endpoint_url
+
 
 class RestApiError(RuntimeError):
     """Raised when the API envelope returns a non-zero business code."""
@@ -28,7 +31,16 @@ class RestProvider:
     # Client-side rate limit: minimum gap between two outgoing requests.
     # 0.2s ≈ 5 QPS — safe default for the upstream A-share REST quota.
     min_interval_seconds: float = 0.2
+    allow_custom_origin: bool = False
     _last_request_at: float = field(default=0.0, init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        self.base_url = validate_endpoint_url(
+            self.base_url,
+            label="BASE_URL",
+            allow_custom_origin=self.allow_custom_origin,
+            allow_path=False,
+        )
 
     def _throttle(self) -> None:
         gap = time.monotonic() - self._last_request_at
@@ -62,10 +74,21 @@ class RestProvider:
             self._throttle()
             resp: requests.Response | None = None
             try:
-                resp = requests.get(url, params=params, headers=headers, timeout=self.timeout)
+                resp = requests.get(
+                    url,
+                    params=params,
+                    headers=headers,
+                    timeout=self.timeout,
+                    allow_redirects=False,
+                )
                 self._last_request_at = time.monotonic()
-                resp.raise_for_status()
-                body = resp.json()
+                if 300 <= resp.status_code < 400:
+                    raise UntrustedEndpointError(
+                        f"Refusing redirect ({resp.status_code}) on authenticated REST request to {url}"
+                    )
+                body = response_envelope(resp)
+            except UntrustedEndpointError:
+                raise
             except (requests.RequestException, ValueError) as exc:
                 self._last_request_at = time.monotonic()
                 last_error = exc
@@ -77,7 +100,7 @@ class RestProvider:
             code = body.get("code", -1)
             if code != 0:
                 # 4001 = rate limit, 5xx = upstream — retry; otherwise fail fast.
-                if code in (4001, 5001, 5002, 5003) and attempt < self.max_retries:
+                if code in (4001, 5001, 5002, 5003) and attempt < self.max_retries and not daily_limit_reached(body):
                     self._sleep_with_jitter(
                         self.backoff_seconds * attempt,
                         self._parse_retry_after(resp),

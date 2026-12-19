@@ -10,6 +10,12 @@ from urllib.parse import urlsplit
 
 import requests
 
+from marketdb.url_guard import (
+    UntrustedEndpointError,
+    validate_endpoint_url,
+    validate_presigned_download_url,
+)
+
 
 # ---- enums & dataclasses ---------------------------------------------------
 
@@ -62,6 +68,10 @@ class DumpInternalError(DumpDownloadError):
     """Retryable: 5xxx envelope, HTTP 5xx, or transport error."""
 
 
+class DumpUntrustedEndpointError(DumpDownloadError, UntrustedEndpointError):
+    """Non-retryable: untrusted signing endpoint, redirect, or presigned URL."""
+
+
 # ---- release-tag derivation ------------------------------------------------
 
 
@@ -74,7 +84,7 @@ def derive_release_tag(presigned_url: str) -> tuple[str, str]:
     parts = urlsplit(presigned_url)
     segments = [s for s in parts.path.split("/") if s]
     if not segments:
-        raise ValueError(f"unexpected presigned URL path: {presigned_url!r}")
+        raise ValueError("unexpected presigned URL path")
     release_tag = segments[-1]
     release_key = "/".join(segments[:-1])
     return release_tag, release_key
@@ -102,8 +112,15 @@ class DumpDownloader:
     retries: int = 1
     timeout: float = 30.0
     session: requests.Session | None = None
+    allow_custom_origin: bool = False
 
     def __post_init__(self) -> None:
+        self.api_base_url = validate_endpoint_url(
+            self.api_base_url,
+            label="MARKETDB_API_BASE_URL",
+            allow_custom_origin=self.allow_custom_origin,
+            allow_path=False,
+        )
         # pathlib.Path is the only path representation we accept; this keeps
         # Windows / macOS / Linux behaviour identical (no manual "/" splicing).
         self.cache_dir = Path(self.cache_dir)
@@ -135,7 +152,7 @@ class DumpDownloader:
                     release_key=release_key,
                     expires_at=expires_at,
                 )
-            except (DumpAuthError, DumpNotReadyError):
+            except (DumpAuthError, DumpNotReadyError, UntrustedEndpointError):
                 raise
             except DumpInternalError as exc:
                 last_internal = exc
@@ -154,9 +171,18 @@ class DumpDownloader:
         )
         headers = {"X-api-key": self.api_key, "Accept": "application/json"}
         try:
-            resp = self.session.get(url, headers=headers, timeout=self.timeout)
+            resp = self.session.get(
+                url,
+                headers=headers,
+                timeout=self.timeout,
+                allow_redirects=False,
+            )
         except requests.RequestException as exc:
             raise DumpInternalError(f"sign request failed: {exc!r}") from exc
+        if 300 <= resp.status_code < 400:
+            raise DumpUntrustedEndpointError(
+                f"Refusing redirect ({resp.status_code}) on authenticated dump sign request to {url}"
+            )
         if resp.status_code >= 500:
             raise DumpInternalError(f"sign HTTP {resp.status_code}: {resp.text[:200]}")
         try:
@@ -167,7 +193,7 @@ class DumpDownloader:
         if code == 0:
             data = body.get("data") or {}
             if not data.get("presigned_url"):
-                raise DumpInternalError(f"envelope missing presigned_url: {body!r}")
+                raise DumpInternalError("envelope missing presigned_url")
             return data
         message = body.get("message", "")
         if code in (2002, 2004):
@@ -190,6 +216,10 @@ class DumpDownloader:
     # -- download with Range resume -----------------------------------------
 
     def _download_with_resume(self, url: str, kind: DownloadKind) -> Path:
+        try:
+            url = validate_presigned_download_url(url)
+        except UntrustedEndpointError as exc:
+            raise DumpUntrustedEndpointError(str(exc)) from exc
         final_path = self.cache_dir / kind.cache_filename
         part_path = final_path.with_suffix(final_path.suffix + ".part")
 

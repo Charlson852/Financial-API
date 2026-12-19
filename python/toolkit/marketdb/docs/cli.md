@@ -140,7 +140,7 @@ marketdb export --db data/market.duckdb --thscode 300033.SZ \
 
 ## update-daily
 
-REST 增量合并。需要 `.env` 里有 `API_KEY`。落后超过 `MARKETDB_MAX_LAG_TRADING_DAYS`（默认 7）会拒绝运行。
+REST 增量合并。需要用户级 `HITHINK_FINANCE_API_KEY`（或 `hithink-finance/credentials.env`）；如需从本地文件读取其他配置请显式传 `--env-file <path>`。落后超过 `MARKETDB_MAX_LAG_TRADING_DAYS`（默认 7）会拒绝运行。
 
 ```bash
 marketdb update-daily --db data/market.duckdb                       # 到最新交易日
@@ -155,7 +155,7 @@ marketdb update-daily --db data/market.duckdb --target 2026-06-12   # 到指定�
 
 ## sync-symbols
 
-从 REST `/api/meta/tickers/list` 刷新 `dim_symbol`。首次 `update-daily` 之前需要先跑一次。需要 `API_KEY`。
+从 REST `/api/meta/tickers/list` 刷新 `dim_symbol`。首次 `update-daily` 之前需要先跑一次。需要用户级 `HITHINK_FINANCE_API_KEY`（或 `hithink-finance/credentials.env`）。
 
 ```bash
 marketdb sync-symbols --db data/market.duckdb

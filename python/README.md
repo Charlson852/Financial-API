@@ -69,6 +69,8 @@ marketdb auto-sync --db data/market.duckdb
 
 ## Python SDK
 
+账户限额触发时，REST 客户端保留业务码 `4001`、`message` 和 `request_id`。秒限时降低请求频率，日限时停止自动重试，明日再试。
+
 远端 client 位于 `toolkit/fuyao/scripts/fuyao_client.py`；本地 SDK 通过 `marketdb.MarketDB` 暴露：
 
 ```python

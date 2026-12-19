@@ -17,7 +17,7 @@ from marketdb.auth import (
 )
 from marketdb.calculations.adjustment import rebuild_adjustment_factors
 from marketdb.checks.quality import run_quality_checks
-from marketdb.config import Settings
+from marketdb.config import EnvFileError, Settings
 from marketdb.db import connect
 from marketdb.importers.parquet import (
     import_adjustment_events_parquet,
@@ -38,6 +38,7 @@ from marketdb.schema import (
 )
 from marketdb.updaters.auto import auto_sync as _auto_sync_run
 from marketdb.updaters.daily import sync_symbols, update_daily
+from marketdb.url_guard import UntrustedEndpointError, is_official_origin
 
 app = typer.Typer(
     add_completion=False,
@@ -45,9 +46,45 @@ app = typer.Typer(
 )
 console = Console()
 
+_ENV_FILE_HELP = (
+    "Explicit .env file to load marketdb settings from "
+    "(never auto-loaded from the current working directory)."
+)
 
-def _settings(db: Path | None) -> Settings:
-    return Settings.load(db_path=db)
+
+@app.callback()
+def _cli_options(
+    ctx: typer.Context,
+    env_file: Path | None = typer.Option(None, "--env-file", help=_ENV_FILE_HELP),
+) -> None:
+    ctx.ensure_object(dict)
+    ctx.obj["env_file"] = env_file
+
+
+def _resolve_env_file(ctx: typer.Context | None, env_file: Path | None) -> Path | None:
+    if env_file is not None:
+        return env_file
+    if ctx is not None and isinstance(ctx.obj, dict):
+        return ctx.obj.get("env_file")
+    return None
+
+
+def _settings(
+    ctx: typer.Context | None,
+    db: Path | None,
+    env_file: Path | None = None,
+    *,
+    data_root: Path | None = None,
+) -> Settings:
+    try:
+        return Settings.load(
+            db_path=db,
+            data_root=data_root,
+            env_file=_resolve_env_file(ctx, env_file),
+        )
+    except (EnvFileError, UntrustedEndpointError) as exc:
+        console.print(f"[red]configuration error:[/red] {exc}")
+        raise typer.Exit(code=2)
 
 
 @app.command()
@@ -58,11 +95,13 @@ def version() -> None:
 
 @app.command()
 def init(
+    ctx: typer.Context,
     db: Path = typer.Option(None, "--db", help="DuckDB file path"),
     data_root: Path = typer.Option(None, "--data-root", help="Where parquet dumps live"),
+    env_file: Path | None = typer.Option(None, "--env-file", help=_ENV_FILE_HELP),
 ) -> None:
     """Create tables and views and seed _meta."""
-    settings = Settings.load(db_path=db, data_root=data_root)
+    settings = _settings(ctx, db, env_file, data_root=data_root)
     con = connect(settings.db_path)
     init_schema(con, data_root=str(settings.data_root))
     console.print(f"[green]initialized[/green] {settings.db_path}")
@@ -71,6 +110,7 @@ def init(
 
 @app.command("import-parquet")
 def import_parquet(
+    ctx: typer.Context,
     daily: Path = typer.Option(..., "--daily", help="Daily K-line parquet file"),
     events: Path = typer.Option(
         None, "--events", help="Adjustment events parquet file (optional)"
@@ -80,9 +120,10 @@ def import_parquet(
         help="Rebuild calc_adjust_factor_daily after import",
     ),
     db: Path = typer.Option(None, "--db", help="DuckDB file path"),
+    env_file: Path | None = typer.Option(None, "--env-file", help=_ENV_FILE_HELP),
 ) -> None:
     """Import full daily K-line and (optionally) adjustment events parquet dumps."""
-    settings = _settings(db)
+    settings = _settings(ctx, db, env_file)
     con = connect(settings.db_path)
     check_compatibility(con)
     rows_k = import_kline_daily_parquet(con, daily)
@@ -99,10 +140,12 @@ def import_parquet(
 
 @app.command("rebuild-views")
 def rebuild_views_cmd(
+    ctx: typer.Context,
     db: Path = typer.Option(None, "--db", help="DuckDB file path"),
+    env_file: Path | None = typer.Option(None, "--env-file", help=_ENV_FILE_HELP),
 ) -> None:
     """Drop and recreate v_* views from sql/views.sql."""
-    settings = _settings(db)
+    settings = _settings(ctx, db, env_file)
     con = connect(settings.db_path)
     rebuild_views(con)
     console.print("[green]views rebuilt[/green]")
@@ -111,10 +154,12 @@ def rebuild_views_cmd(
 
 @app.command("rebuild-factors")
 def rebuild_factors_cmd(
+    ctx: typer.Context,
     db: Path = typer.Option(None, "--db", help="DuckDB file path"),
+    env_file: Path | None = typer.Option(None, "--env-file", help=_ENV_FILE_HELP),
 ) -> None:
     """Recompute calc_adjust_factor_daily from raw events."""
-    settings = _settings(db)
+    settings = _settings(ctx, db, env_file)
     con = connect(settings.db_path)
     rows = rebuild_adjustment_factors(con)
     console.print(f"[green]factors rebuilt[/green] rows={rows}")
@@ -123,11 +168,13 @@ def rebuild_factors_cmd(
 
 @app.command()
 def validate(
+    ctx: typer.Context,
     db: Path = typer.Option(None, "--db", help="DuckDB file path"),
     as_json: bool = typer.Option(False, "--json", help="Emit machine-readable JSON to stdout"),
+    env_file: Path | None = typer.Option(None, "--env-file", help=_ENV_FILE_HELP),
 ) -> None:
     """Run quality checks on raw tables."""
-    settings = _settings(db)
+    settings = _settings(ctx, db, env_file)
     con = connect(settings.db_path)
     issues = run_quality_checks(con)
     errors = [i for i in issues if i.severity == "error"]
@@ -157,30 +204,47 @@ def validate(
         raise typer.Exit(code=1)
 
 
+def _require_key(settings: Settings) -> str:
+    if not settings.api_key and not is_official_origin(settings.base_url):
+        console.print("[red]Custom endpoints require MARKETDB_CUSTOM_API_KEY.[/red]")
+        raise typer.Exit(code=2)
+    try:
+        return require_api_key(settings.api_key, console=console)
+    except MissingApiKeyError:
+        raise typer.Exit(code=2) from None
+
+
 @app.command("sync-symbols")
 def sync_symbols_cmd(
+    ctx: typer.Context,
     db: Path = typer.Option(None, "--db", help="DuckDB file path"),
     exchange: str = typer.Option("SH,SZ", "--exchange"),
     asset_type: str = typer.Option("a-share", "--asset-type"),
+    env_file: Path | None = typer.Option(None, "--env-file", help=_ENV_FILE_HELP),
 ) -> None:
     """Refresh dim_symbol from the REST tickers list endpoint."""
-    settings = _settings(db)
-    if not settings.api_key:
-        console.print("[red]missing API_KEY[/red] — set it in .env or env vars")
-        raise typer.Exit(code=2)
+    settings = _settings(ctx, db, env_file)
+    api_key = _require_key(settings)
     con = connect(settings.db_path)
-    provider = RestProvider(
-        base_url=settings.base_url,
-        api_key=settings.api_key,
-        min_interval_seconds=settings.rest_min_interval_seconds,
-    )
-    n = sync_symbols(con, provider)
+    try:
+        provider = RestProvider(
+            base_url=settings.base_url,
+            api_key=api_key,
+            min_interval_seconds=settings.rest_min_interval_seconds,
+            allow_custom_origin=settings.allow_custom_origin,
+        )
+        n = sync_symbols(con, provider)
+    except UntrustedEndpointError as exc:
+        console.print(f"[red]untrusted endpoint:[/red] {exc}")
+        con.close()
+        raise typer.Exit(code=2)
     console.print(f"[green]dim_symbol[/green] upserted rows={n}")
     con.close()
 
 
 @app.command("auto-sync")
 def auto_sync_cmd(
+    ctx: typer.Context,
     db: Path = typer.Option(None, "--db", help="DuckDB file path"),
     cache_dir: Path = typer.Option(
         None, "--cache-dir",
@@ -198,29 +262,33 @@ def auto_sync_cmd(
     target: str = typer.Option(
         None, "--target", help="Override target trading day (YYYY-MM-DD).",
     ),
+    env_file: Path | None = typer.Option(None, "--env-file", help=_ENV_FILE_HELP),
 ) -> None:
     """Auto-decide FULL vs INCREMENTAL dump download, apply, and clean up."""
-    settings = _settings(db)
-    try:
-        api_key = require_api_key(settings.api_key, console=console)
-    except MissingApiKeyError:
+    settings = _settings(ctx, db, env_file)
+    # Both clients share one credential in this command.
+    if is_official_origin(settings.base_url) != is_official_origin(settings.api_base_url):
+        console.print("[red]auto-sync cannot mix official and custom endpoints.[/red]")
         raise typer.Exit(code=2)
+    api_key = _require_key(settings)
     from datetime import date as _date
     target_date = _date.fromisoformat(target) if target else None
     con = connect(settings.db_path)
     check_compatibility(con)
-    downloader = DumpDownloader(
-        api_base_url=settings.api_base_url,
-        api_key=api_key,
-        cache_dir=Path(cache_dir) if cache_dir else settings.dump_cache_dir,
-        retries=settings.dump_download_retries,
-    )
-    provider = RestProvider(
-        base_url=settings.base_url,
-        api_key=api_key,
-        min_interval_seconds=settings.rest_min_interval_seconds,
-    )
     try:
+        downloader = DumpDownloader(
+            api_base_url=settings.api_base_url,
+            api_key=api_key,
+            cache_dir=Path(cache_dir) if cache_dir else settings.dump_cache_dir,
+            retries=settings.dump_download_retries,
+            allow_custom_origin=settings.allow_custom_origin,
+        )
+        provider = RestProvider(
+            base_url=settings.base_url,
+            api_key=api_key,
+            min_interval_seconds=settings.rest_min_interval_seconds,
+            allow_custom_origin=settings.allow_custom_origin,
+        )
         result = _auto_sync_run(
             con,
             downloader=downloader,
@@ -230,6 +298,10 @@ def auto_sync_cmd(
             target=target_date,
             log=lambda m: console.print(f"[dim]{m}[/dim]"),
         )
+    except UntrustedEndpointError as exc:
+        console.print(f"[red]untrusted endpoint:[/red] {exc}")
+        con.close()
+        raise typer.Exit(code=2)
     except DumpAuthError as exc:
         render_auth_failure(exc.message, console=console)
         con.close()
@@ -253,6 +325,7 @@ def auto_sync_cmd(
 
 @app.command("update-daily")
 def update_daily_cmd(
+    ctx: typer.Context,
     db: Path = typer.Option(None, "--db", help="DuckDB file path"),
     target: str = typer.Option(None, "--target", help="Target trading day YYYY-MM-DD"),
     sync_symbols_first: bool = typer.Option(
@@ -260,40 +333,47 @@ def update_daily_cmd(
         "--sync-symbols/--no-sync-symbols",
         help="Refresh dim_symbol before pulling K-line so new listings are picked up.",
     ),
+    env_file: Path | None = typer.Option(None, "--env-file", help=_ENV_FILE_HELP),
 ) -> None:
     """Pull recent daily K-line via REST and merge incrementally."""
-    settings = _settings(db)
-    if not settings.api_key:
-        console.print("[red]missing API_KEY[/red] — set it in .env or env vars")
-        raise typer.Exit(code=2)
+    settings = _settings(ctx, db, env_file)
+    api_key = _require_key(settings)
     from datetime import date as _date
     target_date = _date.fromisoformat(target) if target else None
     con = connect(settings.db_path)
-    provider = RestProvider(
-        base_url=settings.base_url,
-        api_key=settings.api_key,
-        min_interval_seconds=settings.rest_min_interval_seconds,
-    )
-    result = update_daily(
-        con,
-        provider,
-        max_lag_trading_days=settings.max_lag_trading_days,
-        target_date=target_date,
-        sync_symbols_first=sync_symbols_first,
-    )
+    try:
+        provider = RestProvider(
+            base_url=settings.base_url,
+            api_key=api_key,
+            min_interval_seconds=settings.rest_min_interval_seconds,
+            allow_custom_origin=settings.allow_custom_origin,
+        )
+        result = update_daily(
+            con,
+            provider,
+            max_lag_trading_days=settings.max_lag_trading_days,
+            target_date=target_date,
+            sync_symbols_first=sync_symbols_first,
+        )
+    except UntrustedEndpointError as exc:
+        console.print(f"[red]untrusted endpoint:[/red] {exc}")
+        con.close()
+        raise typer.Exit(code=2)
     console.print_json(json.dumps(result))
     con.close()
 
 
 @app.command()
 def query(
+    ctx: typer.Context,
     sql: str = typer.Option(..., "--sql"),
     db: Path = typer.Option(None, "--db", help="DuckDB file path"),
     limit: int = typer.Option(50, "--limit", help="Truncate results; pass 0 for no limit"),
     as_json: bool = typer.Option(False, "--json", help="Emit machine-readable JSON to stdout"),
+    env_file: Path | None = typer.Option(None, "--env-file", help=_ENV_FILE_HELP),
 ) -> None:
     """Run an ad-hoc SQL query and pretty-print (or JSON-dump) results."""
-    settings = _settings(db)
+    settings = _settings(ctx, db, env_file)
     con = connect(settings.db_path)
     df = con.execute(sql).df()
     total = len(df)
@@ -314,14 +394,16 @@ def query(
 
 @app.command()
 def export(
+    ctx: typer.Context,
     thscode: str = typer.Option(..., "--thscode"),
     out: Path = typer.Option(..., "--out"),
     adjust: str = typer.Option("none", "--adjust", help="none | forward | backward"),
     db: Path = typer.Option(None, "--db", help="DuckDB file path"),
+    env_file: Path | None = typer.Option(None, "--env-file", help=_ENV_FILE_HELP),
 ) -> None:
     """Export a single symbol's daily series to CSV."""
     from marketdb.sdk import MarketDB
-    settings = _settings(db)
+    settings = _settings(ctx, db, env_file)
     market = MarketDB(settings.db_path)
     path = market.export_csv(thscode, out, adjust=adjust)
     console.print(f"[green]exported[/green] {path}")
@@ -339,11 +421,13 @@ _STATUS_QUERIES: list[tuple[str, str]] = [
 
 @app.command()
 def status(
+    ctx: typer.Context,
     db: Path = typer.Option(None, "--db", help="DuckDB file path"),
     as_json: bool = typer.Option(False, "--json", help="Emit machine-readable JSON to stdout"),
+    env_file: Path | None = typer.Option(None, "--env-file", help=_ENV_FILE_HELP),
 ) -> None:
     """Show schema version, table row counts, and last batch ids."""
-    settings = _settings(db)
+    settings = _settings(ctx, db, env_file)
     con = connect(settings.db_path)
     payload: dict = {
         "db_path": str(settings.db_path),
@@ -371,14 +455,16 @@ def status(
 
 @app.command()
 def describe(
+    ctx: typer.Context,
     db: Path = typer.Option(None, "--db", help="DuckDB file path"),
+    env_file: Path | None = typer.Option(None, "--env-file", help=_ENV_FILE_HELP),
 ) -> None:
     """Emit machine-readable schema info (tables, views, columns, row counts, max date).
 
     Intended for AI agents and automation: one query gives you the full surface
     of the local DB without having to read SQL files. Output is JSON on stdout.
     """
-    settings = _settings(db)
+    settings = _settings(ctx, db, env_file)
     con = connect(settings.db_path)
     objects: dict[str, dict] = {}
     for name, kind in con.execute(

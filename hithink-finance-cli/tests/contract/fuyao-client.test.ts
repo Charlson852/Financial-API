@@ -152,6 +152,39 @@ describe('Fuyao HTTP client', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  test.each([
+    [429, 'daily_limited; 今日额度已达上限，请明日重试', false, 1],
+    [200, 'daily_limited', false, 1],
+    [429, 'rate_limited; 建议降低请求频率', true, 3],
+  ] as const)('handles quota HTTP %i %s', async (status, reason, retryable, attempts) => {
+    const message = 'User quota exceeded: ' + reason;
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockImplementation(async () =>
+        Response.json(
+          { code: 4001, message, request_id: 'quota', data: null },
+          { status, headers: { 'retry-after': '2' } },
+        ),
+      );
+    const sleep = vi.fn(async () => undefined);
+    const client = new FuyaoClient({
+      baseUrl: 'https://fixture.invalid',
+      auth: { method: 'api-key', profile: 'default', apiKey: 'test-key', source: 'explicit' },
+      fetch,
+      sleep,
+    });
+    await expect(client.request({ path: '/quota', schema: z.unknown() })).rejects.toMatchObject({
+      code: 'FUYAO_4001',
+      message,
+      requestId: 'quota',
+      retryable,
+      exitCode: 4,
+    });
+    expect(fetch).toHaveBeenCalledTimes(attempts);
+    expect(sleep).toHaveBeenCalledTimes(attempts - 1);
+    if (retryable) expect(sleep).toHaveBeenCalledWith(2000, undefined);
+  });
+
   test('honors Retry-After for valid HTTP 429 envelopes and returns stable HTTP error', async () => {
     const delays: number[] = [];
     const fetch = vi

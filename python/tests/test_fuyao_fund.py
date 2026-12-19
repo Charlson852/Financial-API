@@ -227,7 +227,7 @@ def test_array_fund_functions_preserve_array_response(monkeypatch, call, payload
             return EmptyArrayResponse()
 
     monkeypatch.setattr(fuyao_client, "_session", lambda: EmptyArraySession())
-    monkeypatch.setattr(fuyao_client, "_token", lambda: "test-placeholder")
+    monkeypatch.setattr(fuyao_client, "_token", lambda _url: "test-placeholder")
 
     assert call() == payload_data
 

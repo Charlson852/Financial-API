@@ -3,7 +3,7 @@
 
 Default flow:
     1. install marketdb (editable)
-    2. ensure .env exists
+    2. verify explicit --env-file (if provided) or remind user-level API Key setup
     3. initialise DuckDB
     4. sync data via the API auto-sync channel (FULL on empty / lagging db,
        INCREMENTAL within 7 trading days). If the API channel fails for any
@@ -73,9 +73,14 @@ def marketdb_cmd() -> list[str]:
     return [sys.executable, "-m", "marketdb.cli"]
 
 
-def run_marketdb(args: list[str], check: bool = True) -> subprocess.CompletedProcess:
+def run_marketdb(
+    args: list[str],
+    check: bool = True,
+    env_file: Path | None = None,
+) -> subprocess.CompletedProcess:
+    prefix = ["--env-file", str(env_file)] if env_file is not None else []
     return subprocess.run(
-        marketdb_cmd() + args,
+        marketdb_cmd() + prefix + args,
         check=check,
         text=True,
     )
@@ -99,37 +104,35 @@ def step_install_marketdb() -> None:
     run([sys.executable, "-m", "pip", "install", "-e", str(PYTHON_ROOT)])
 
 
-def step_env_file() -> None:
-    env_path = ENV_PATH
-    example = ENV_EXAMPLE_PATH
-    if env_path.exists():
-        print("==> .env already exists, leaving untouched")
+def step_env_file(env_file: Path | None = None) -> None:
+    if env_file is not None:
+        resolved = env_file.expanduser()
+        if not resolved.is_file():
+            warn(f"    [error] explicit --env-file not found: {resolved}")
+            sys.exit(2)
+        say(f"using explicit env file {resolved}")
         return
-    if not example.exists():
-        warn("    [warn] .env.example missing; skipping .env creation")
-        return
-    say("creating .env from .env.example")
-    shutil.copyfile(example, env_path)
-    print(f"    edit .env to set API_KEY (get one at {ADMIN_URL}) before syncing")
+    say("credentials are loaded from HITHINK_FINANCE_API_KEY or user-level credentials.env")
+    print(f"    get an API key at {ADMIN_URL}; marketdb no longer auto-loads ./.env")
 
 
-def step_init_db() -> None:
+def step_init_db(env_file: Path | None = None) -> None:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     say(f"initializing DuckDB at {DB_PATH}")
-    run_marketdb(["init", "--db", str(DB_PATH)])
+    run_marketdb(["init", "--db", str(DB_PATH)], env_file=env_file)
 
 
-def _try_api_sync(force: bool) -> bool:
+def _try_api_sync(force: bool, env_file: Path | None = None) -> bool:
     """Run `marketdb auto-sync`; return True on success."""
     say("syncing via API (auto-sync)")
     cmd = ["auto-sync", "--db", str(DB_PATH)]
     if force:
         cmd.append("--force")
-    res = run_marketdb(cmd, check=False)
+    res = run_marketdb(cmd, check=False, env_file=env_file)
     return res.returncode == 0
 
 
-def _try_local_apply(force: bool) -> bool:
+def _try_local_apply(force: bool, env_file: Path | None = None) -> bool:
     """Apply parquet files from refer-to/data/ via the legacy import-parquet
     command. Returns True if both files were found and applied.
     """
@@ -154,53 +157,56 @@ def _try_local_apply(force: bool) -> bool:
         # import-parquet is already overwriting; --force is forwarded so future
         # versions that gate on row-count behave consistently.
         pass
-    res = run_marketdb(cmd, check=False)
+    res = run_marketdb(cmd, check=False, env_file=env_file)
     if res.returncode != 0:
         warn(f"    [warn] local import failed (exit {res.returncode})")
         return False
     return True
 
 
-def step_sync(mode: str, force: bool) -> None:
+def step_sync(mode: str, force: bool, env_file: Path | None = None) -> None:
     if mode == "skip":
         say("skipping sync (--no-sync)")
         return
     if mode == "local-only":
-        if not _try_local_apply(force):
+        if not _try_local_apply(force, env_file=env_file):
             warn("    local-only mode but no parquet applied; bootstrap incomplete")
             sys.exit(1)
         return
     if mode == "api-only":
-        if not _try_api_sync(force):
-            warn(f"    API sync failed; configure API_KEY ({ADMIN_URL}) and retry,")
+        if not _try_api_sync(force, env_file=env_file):
+            warn(
+                f"    API sync failed; configure HITHINK_FINANCE_API_KEY ({ADMIN_URL}) "
+                "or user-level credentials.env and retry,"
+            )
             warn("    or rerun with --prefer-local / --local-only.")
             sys.exit(1)
         return
     if mode == "prefer-local":
-        if _try_local_apply(force):
+        if _try_local_apply(force, env_file=env_file):
             return
         say("local apply skipped; trying API auto-sync next")
-        if not _try_api_sync(force):
+        if not _try_api_sync(force, env_file=env_file):
             sys.exit(1)
         return
     # default: api with local fallback
-    if _try_api_sync(force):
+    if _try_api_sync(force, env_file=env_file):
         return
     warn("    API sync failed; trying local parquet fallback")
-    if not _try_local_apply(force):
+    if not _try_local_apply(force, env_file=env_file):
         warn(
             "    Neither API nor local parquet succeeded.\n"
-            f"    Set API_KEY (get one at {ADMIN_URL}) and rerun,\n"
+            f"    Set HITHINK_FINANCE_API_KEY or user-level credentials.env ({ADMIN_URL}) and rerun,\n"
             f"    or download parquet from {DOCS_URL} into {PARQUET_DIR}/."
         )
         sys.exit(1)
 
 
-def step_status_validate() -> None:
+def step_status_validate(env_file: Path | None = None) -> None:
     say("status")
-    run_marketdb(["status", "--db", str(DB_PATH)], check=False)
+    run_marketdb(["status", "--db", str(DB_PATH)], check=False, env_file=env_file)
     say("validate")
-    run_marketdb(["validate", "--db", str(DB_PATH)], check=False)
+    run_marketdb(["validate", "--db", str(DB_PATH)], check=False, env_file=env_file)
 
 
 def parse_mode(args: argparse.Namespace) -> str:
@@ -234,17 +240,20 @@ def main() -> int:
                        help="try local parquet first, then API")
     parser.add_argument("--force", action="store_true",
                        help="forward --force to auto-sync / re-import locally")
+    parser.add_argument("--env-file", type=Path, default=None,
+                       help="explicit .env file passed to marketdb (cwd .env is not auto-loaded)")
     args = parser.parse_args()
+    env_file = args.env_file.expanduser().resolve() if args.env_file is not None else None
 
     os.chdir(REPO_ROOT)
     mode = parse_mode(args)
 
     step_check_python()
     step_install_marketdb()
-    step_env_file()
-    step_init_db()
-    step_sync(mode, args.force)
-    step_status_validate()
+    step_env_file(env_file)
+    step_init_db(env_file)
+    step_sync(mode, args.force, env_file=env_file)
+    step_status_validate(env_file)
 
     db_rel = DB_PATH.as_posix()
     say(
